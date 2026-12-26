@@ -1,6 +1,7 @@
 import { Template } from "aws-cdk-lib/assertions";
 import * as cdk from "aws-cdk-lib";
-import { BaseConstructs, AppGwDistributedServiceProps, AppGwDistributedService, SpaSolutionScaffoldingProps, SpaSolutionScaffolding, SpaWholeScaffoldingProps, SpaWholeScaffolding } from "../../../src";
+import { Period } from "aws-cdk-lib/aws-apigateway";
+import { SpaWholeScaffoldingProps, SpaWholeScaffolding } from "../../../src";
 const util = require("util")
 
 describe("SpaWholeScaffolding", () => {
@@ -63,5 +64,36 @@ describe("SpaWholeScaffolding", () => {
       Name: 'serious.site.com.',
       Type: 'A'
     });
-})
-})
+  });
+
+  test("applies custom apiUsagePlan quota and throttle", () => {
+    const app = new cdk.App();
+    const props: SpaWholeScaffoldingProps = {
+      organisation: "corp",
+      department: "main",
+      solution: "abc",
+      env: { name: "dev", region: "eu-north-1", account: "123456" },
+      cloudfront_cidrs: ["1", "2"],
+      domain: {
+        name: "serious.site.com",
+        hostedZoneId: "123456",
+        certificateArn: "arn:aws:acm:us-east-1:123456:certificate/123456",
+      },
+      keyAlias: "alias/CommonKey",
+      withVpc: true,
+      apiUsagePlan: {
+        quota: { limit: 5000, period: Period.MONTH },
+        throttle: { rateLimit: 50, burstLimit: 10 },
+      },
+    };
+
+    const testStack = new cdk.Stack(app, "TestStackCustomPlan", props);
+    new SpaWholeScaffolding(testStack, "TestStack-service", props);
+    const template = Template.fromStack(testStack);
+
+    template.hasResourceProperties("AWS::ApiGateway::UsagePlan", {
+      Quota: { Limit: 5000, Period: "MONTH" },
+      Throttle: { BurstLimit: 10, RateLimit: 50 },
+    });
+  });
+});

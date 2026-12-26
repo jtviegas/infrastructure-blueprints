@@ -1,13 +1,41 @@
 import * as cdk from "aws-cdk-lib";
+import { Match, Template } from "aws-cdk-lib/assertions";
 const util = require("util")
 import {
   EC2Client, GetManagedPrefixListEntriesCommand,
   DescribeManagedPrefixListsCommand
 } from "@aws-sdk/client-ec2"; // ES Modules import
-import { CLOUDFRONT_PREFIX_LIST } from "../../../src";
+import { CLOUDFRONT_PREFIX_LIST, CLOUDFRONT_PREFIX_LIST_NAME, PrefixListFinder } from "../../../src";
 
 
 describe("commons utils", async () => {
+
+  test("PrefixListFinder synthesizes custom resource and returns prefix list id", () => {
+    const app = new cdk.App();
+    const stack = new cdk.Stack(app, "TestStack");
+    const finder = new PrefixListFinder(stack, "Finder", {
+      prefixListName: CLOUDFRONT_PREFIX_LIST_NAME,
+    });
+
+    const prefixListId = finder.getPrefixListId();
+    expect(prefixListId).toBeDefined();
+
+    const template = Template.fromStack(stack);
+    template.hasResourceProperties("Custom::AWS", {
+      Create: Match.stringLikeRegexp("describeManagedPrefixLists"),
+    });
+    template.hasResourceProperties("AWS::IAM::Policy", {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: "ec2:DescribeManagedPrefixLists",
+            Effect: "Allow",
+            Resource: "*",
+          }),
+        ]),
+      },
+    });
+  });
 
   test.skip("DescribeManagedPrefixListsCommand work as expected", async () => {
 
